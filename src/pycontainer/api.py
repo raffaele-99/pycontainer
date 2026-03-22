@@ -2,11 +2,11 @@
 
 This module is only usable when ``docker`` (docker-py) is installed::
 
-    pip install containerkit[api]
+    pip install pycontainer[api]
 
 Usage::
 
-    from containerkit import resolve
+    from pycontainer import resolve
     rt = resolve("docker")
     api = rt.api()  # raises if docker-py not installed or runtime is apple
 
@@ -87,7 +87,7 @@ class DockerAPI:
     def __init__(self, client: Any = None) -> None:
         if not HAS_DOCKER_PY:
             raise DockerAPIError(
-                "docker-py is not installed. Install it with: pip install containerkit[api]"
+                "docker-py is not installed. Install it with: pip install pycontainer[api]"
             )
         try:
             self._client: Any = client or docker.from_env()

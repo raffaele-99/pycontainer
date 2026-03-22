@@ -2,8 +2,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-import containerkit
-from containerkit.api import (
+import pycontainer
+from pycontainer.api import (
     ContainerHealth,
     ContainerState,
     ContainerStats,
@@ -11,12 +11,12 @@ from containerkit.api import (
     DockerAPIError,
     _parse_stats,
 )
-from containerkit.models import ContainerInfo
+from pycontainer.models import ContainerInfo
 
 
 def test_api_not_available_for_apple():
-    rt = containerkit.resolve("apple")
-    with pytest.raises(containerkit.ContainerRuntimeError, match="only available for the Docker"):
+    rt = pycontainer.resolve("apple")
+    with pytest.raises(pycontainer.ContainerRuntimeError, match="only available for the Docker"):
         rt.api()
 
 
@@ -26,8 +26,8 @@ def _make_mock_client():
 
 @pytest.fixture
 def api():
-    with patch("containerkit.api.HAS_DOCKER_PY", True):
-        with patch("containerkit.api.docker", create=True):
+    with patch("pycontainer.api.HAS_DOCKER_PY", True):
+        with patch("pycontainer.api.docker", create=True):
             return DockerAPI(client=_make_mock_client())
 
 
