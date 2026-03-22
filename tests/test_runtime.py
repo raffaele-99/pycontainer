@@ -119,3 +119,41 @@ def test_build_stop_command():
 def test_build_rm_command_force():
     rt = containerkit.resolve("docker")
     assert rt.build_rm_command("ctr1", force=True) == ["docker", "rm", "-f", "ctr1"]
+
+
+def test_build_list_command_docker_default():
+    rt = containerkit.resolve("docker")
+    assert rt.build_list_command() == ["docker", "ps"]
+
+
+def test_build_list_command_docker_all():
+    rt = containerkit.resolve("docker")
+    assert rt.build_list_command(all=True) == ["docker", "ps", "-a"]
+
+
+def test_build_list_command_docker_filters():
+    rt = containerkit.resolve("docker")
+    cmd = rt.build_list_command(filters={"label": "app=web", "status": "running"})
+    assert cmd[0:2] == ["docker", "ps"]
+    assert "--filter" in cmd
+    assert "label=app=web" in cmd
+    assert "status=running" in cmd
+
+
+def test_build_list_command_docker_format():
+    rt = containerkit.resolve("docker")
+    cmd = rt.build_list_command(format="{{.Names}}")
+    assert cmd == ["docker", "ps", "--format", "{{.Names}}"]
+
+
+def test_build_list_command_apple():
+    rt = containerkit.resolve("apple")
+    assert rt.build_list_command() == ["container", "list"]
+
+
+def test_build_list_command_apple_ignores_options():
+    rt = containerkit.resolve("apple")
+    assert rt.build_list_command(all=True, filters={"label": "x"}, format="foo") == [
+        "container",
+        "list",
+    ]

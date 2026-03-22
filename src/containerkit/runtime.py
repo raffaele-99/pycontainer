@@ -155,6 +155,32 @@ class Runtime:
         cmd.append(container)
         return cmd
 
+    def build_list_command(
+        self,
+        *,
+        all: bool = False,
+        filters: dict[str, str] | None = None,
+        format: str | None = None,
+    ) -> list[str]:
+        """Build a command line to list containers.
+
+        Args:
+            all: Include stopped containers (default: only running).
+            filters: Key-value filters (e.g. ``{"label": "app=web", "status": "running"}``).
+            format: Output format string (Docker only, e.g. ``"table {{.Names}}\\t{{.Status}}"``).
+        """
+        if self.name == "apple":
+            return [self.binary, "list"]
+        cmd = [self.binary, "ps"]
+        if all:
+            cmd.append("-a")
+        if filters:
+            for key, val in filters.items():
+                cmd.extend(["--filter", f"{key}={val}"])
+        if format:
+            cmd.extend(["--format", format])
+        return cmd
+
     def api(self, client: object = None) -> "DockerAPI":  # noqa: F821
         """Get a Docker daemon API client for this runtime.
 
