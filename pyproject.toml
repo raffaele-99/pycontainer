@@ -1,0 +1,16 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "containerkit"
+version = "0.1.0"
+description = "Runtime-agnostic container abstraction for Docker and Apple Containers"
+requires-python = ">=3.11"
+
+
+[project.optional-dependencies]
+api = ["docker>=7.0"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/containerkit"]
