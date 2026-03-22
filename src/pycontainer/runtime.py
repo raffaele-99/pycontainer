@@ -252,7 +252,7 @@ class Runtime:
         """Get a Docker daemon API client for this runtime.
 
         Only available when the runtime is ``"docker"`` and ``docker-py``
-        is installed (``pip install containerkit[api]``).
+        is installed (``pip install pycontainer[api]``).
 
         Args:
             client: Optional pre-configured ``docker.DockerClient`` instance.

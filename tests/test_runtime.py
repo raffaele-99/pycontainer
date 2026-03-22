@@ -3,14 +3,14 @@ from unittest.mock import patch
 
 import pytest
 
-import containerkit
-from containerkit.models import ContainerInfo
-from containerkit.runtime import _apply_filters
+import pycontainer
+from pycontainer.models import ContainerInfo
+from pycontainer.runtime import _apply_filters
 
 
 def test_detect_returns_none_when_nothing_available():
     with patch("shutil.which", return_value=None):
-        assert containerkit.detect() is None
+        assert pycontainer.detect() is None
 
 
 def test_detect_finds_docker():
@@ -18,57 +18,57 @@ def test_detect_finds_docker():
         return "/usr/bin/docker" if name == "docker" else None
 
     with patch("shutil.which", side_effect=which):
-        assert containerkit.detect() == "docker"
+        assert pycontainer.detect() == "docker"
 
 
 def test_resolve_explicit_docker():
-    rt = containerkit.resolve("docker")
+    rt = pycontainer.resolve("docker")
     assert rt.name == "docker"
     assert rt.binary == "docker"
 
 
 def test_resolve_explicit_apple():
-    rt = containerkit.resolve("apple")
+    rt = pycontainer.resolve("apple")
     assert rt.name == "apple"
     assert rt.binary == "container"
 
 
 def test_resolve_auto_raises_when_nothing():
-    with patch("containerkit.runtime.detect", return_value=None):
-        with pytest.raises(containerkit.ContainerRuntimeError):
-            containerkit.resolve("auto")
+    with patch("pycontainer.runtime.detect", return_value=None):
+        with pytest.raises(pycontainer.ContainerRuntimeError):
+            pycontainer.resolve("auto")
 
 
 def test_resolve_invalid_runtime():
-    with pytest.raises(containerkit.ContainerRuntimeError):
-        containerkit.resolve("podman")
+    with pytest.raises(pycontainer.ContainerRuntimeError):
+        pycontainer.resolve("podman")
 
 
 def test_host_alias():
-    assert containerkit.resolve("docker").host_alias == containerkit.DOCKER_HOST_ALIAS
-    assert containerkit.resolve("apple").host_alias == containerkit.APPLE_HOST_ALIAS
+    assert pycontainer.resolve("docker").host_alias == pycontainer.DOCKER_HOST_ALIAS
+    assert pycontainer.resolve("apple").host_alias == pycontainer.APPLE_HOST_ALIAS
 
 
 def test_resolve_host_alias_cross_runtime():
-    rt = containerkit.resolve("docker")
-    assert rt.resolve_host_alias(containerkit.APPLE_HOST_ALIAS) == containerkit.DOCKER_HOST_ALIAS
+    rt = pycontainer.resolve("docker")
+    assert rt.resolve_host_alias(pycontainer.APPLE_HOST_ALIAS) == pycontainer.DOCKER_HOST_ALIAS
 
 
 def test_mount_to_apple_arg():
-    m = containerkit.Mount("/host/path", "/container/path", readonly=True)
+    m = pycontainer.Mount("/host/path", "/container/path", readonly=True)
     assert m.to_apple_arg() == "source=/host/path,target=/container/path,readonly"
 
 
 def test_mount_to_docker_arg():
-    m = containerkit.Mount("/host/path", "/container/path")
+    m = pycontainer.Mount("/host/path", "/container/path")
     assert m.to_docker_arg() == "type=bind,source=/host/path,target=/container/path"
 
 
 def test_build_run_command_docker():
-    rt = containerkit.resolve("docker")
-    opts = containerkit.RunOptions(
+    rt = pycontainer.resolve("docker")
+    opts = pycontainer.RunOptions(
         name="test",
-        mounts=[containerkit.Mount("/a", "/b")],
+        mounts=[pycontainer.Mount("/a", "/b")],
         env={"FOO": "bar"},
     )
     cmd = rt.build_run_command("ubuntu:latest", ["echo", "hi"], opts)
@@ -83,7 +83,7 @@ def test_build_run_command_docker():
 
 
 def test_build_run_command_apple():
-    rt = containerkit.resolve("apple")
+    rt = pycontainer.resolve("apple")
     cmd = rt.build_run_command("myimage:latest", ["sh"])
     assert cmd[0] == "container"
     assert cmd[1] == "run"
@@ -92,50 +92,50 @@ def test_build_run_command_apple():
 
 
 def test_build_run_command_minimal():
-    rt = containerkit.resolve("docker")
+    rt = pycontainer.resolve("docker")
     cmd = rt.build_run_command("alpine")
     assert cmd == ["docker", "run", "--rm", "alpine"]
 
 
 def test_build_exec_command():
-    rt = containerkit.resolve("docker")
+    rt = pycontainer.resolve("docker")
     cmd = rt.build_exec_command("mycontainer", ["bash"], interactive=True, tty=True)
     assert cmd == ["docker", "exec", "-i", "-t", "mycontainer", "bash"]
 
 
 def test_build_build_command():
-    rt = containerkit.resolve("apple")
+    rt = pycontainer.resolve("apple")
     cmd = rt.build_build_command("myapp:v1", ".", file="Dockerfile.dev")
     assert cmd == ["container", "build", "-t", "myapp:v1", "-f", "Dockerfile.dev", "."]
 
 
 def test_build_pull_command():
-    rt = containerkit.resolve("docker")
+    rt = pycontainer.resolve("docker")
     assert rt.build_pull_command("nginx") == ["docker", "pull", "nginx"]
 
 
 def test_build_stop_command():
-    rt = containerkit.resolve("apple")
+    rt = pycontainer.resolve("apple")
     assert rt.build_stop_command("ctr1") == ["container", "stop", "ctr1"]
 
 
 def test_build_rm_command_force():
-    rt = containerkit.resolve("docker")
+    rt = pycontainer.resolve("docker")
     assert rt.build_rm_command("ctr1", force=True) == ["docker", "rm", "-f", "ctr1"]
 
 
 def test_build_list_command_docker_default():
-    rt = containerkit.resolve("docker")
+    rt = pycontainer.resolve("docker")
     assert rt.build_list_command() == ["docker", "ps"]
 
 
 def test_build_list_command_docker_all():
-    rt = containerkit.resolve("docker")
+    rt = pycontainer.resolve("docker")
     assert rt.build_list_command(all=True) == ["docker", "ps", "-a"]
 
 
 def test_build_list_command_docker_filters():
-    rt = containerkit.resolve("docker")
+    rt = pycontainer.resolve("docker")
     cmd = rt.build_list_command(filters={"label": "app=web", "status": "running"})
     assert cmd[0:2] == ["docker", "ps"]
     assert "--filter" in cmd
@@ -144,23 +144,23 @@ def test_build_list_command_docker_filters():
 
 
 def test_build_list_command_docker_format():
-    rt = containerkit.resolve("docker")
+    rt = pycontainer.resolve("docker")
     cmd = rt.build_list_command(format="{{.Names}}")
     assert cmd == ["docker", "ps", "--format", "{{.Names}}"]
 
 
 def test_build_list_command_apple():
-    rt = containerkit.resolve("apple")
+    rt = pycontainer.resolve("apple")
     assert rt.build_list_command() == ["container", "list"]
 
 
 def test_build_list_command_apple_format():
-    rt = containerkit.resolve("apple")
+    rt = pycontainer.resolve("apple")
     assert rt.build_list_command(format="json") == ["container", "list", "--format", "json"]
 
 
 def test_build_list_command_apple_no_filter_flags():
-    rt = containerkit.resolve("apple")
+    rt = pycontainer.resolve("apple")
     cmd = rt.build_list_command(all=True, filters={"label": "x"})
     assert cmd == ["container", "list"]
 
@@ -275,7 +275,7 @@ def test_list_apple(tmp_path):
     script.write_text(f'#!/bin/sh\necho \'{apple_json}\'\n')
     script.chmod(0o755)
 
-    rt = containerkit.resolve("apple")
+    rt = pycontainer.resolve("apple")
     with patch.object(rt, "build_list_command", return_value=[str(script), "list", "--format", "json"]):
         result = rt.list()
     assert len(result) == 2
@@ -306,7 +306,7 @@ def test_list_apple_with_filters(tmp_path):
     script.write_text(f'#!/bin/sh\necho \'{apple_json}\'\n')
     script.chmod(0o755)
 
-    rt = containerkit.resolve("apple")
+    rt = pycontainer.resolve("apple")
     with patch.object(rt, "build_list_command", return_value=[str(script), "list", "--format", "json"]):
         result = rt.list(filters={"label": "app=db"})
     assert len(result) == 1
@@ -323,7 +323,7 @@ def test_list_docker(tmp_path):
     script.write_text(f'#!/bin/sh\necho \'{lines[0]}\'\necho \'{lines[1]}\'\n')
     script.chmod(0o755)
 
-    rt = containerkit.resolve("docker")
+    rt = pycontainer.resolve("docker")
     with patch.object(rt, "build_list_command", return_value=[str(script)]):
         result = rt.list()
     assert len(result) == 2

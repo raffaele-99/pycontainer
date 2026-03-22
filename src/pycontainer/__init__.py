@@ -1,4 +1,4 @@
-"""containerkit — runtime-agnostic container abstraction."""
+"""pycontainer — runtime-agnostic container abstraction."""
 
 from .models import ContainerInfo, Mount, RunOptions
 from .runtime import (

@@ -1,27 +1,27 @@
-# containerkit
+# pycontainer
 
 Runtime-agnostic container abstraction for Python. Write code once, run it on Docker or Apple Containers.
 
 ## Install
 
 ```bash
-pip install containerkit
+pip install pycontainer
 
 # With optional Docker daemon API support
-pip install containerkit[api]
+pip install pycontainer[api]
 ```
 
 ## Quick start
 
 ```python
-import containerkit
+import pycontainer
 
 # Auto-detect the best available runtime (Apple Containers on macOS, Docker elsewhere)
-rt = containerkit.resolve()
+rt = pycontainer.resolve()
 
 # Or pick one explicitly
-rt = containerkit.resolve("docker")
-rt = containerkit.resolve("apple")
+rt = pycontainer.resolve("docker")
+rt = pycontainer.resolve("apple")
 ```
 
 ## CLI mode (Docker + Apple Containers)
@@ -31,16 +31,16 @@ Build and execute container commands portably across runtimes. No extra dependen
 ### Run a container
 
 ```python
-rt = containerkit.resolve()
+rt = pycontainer.resolve()
 
 # Minimal — returns subprocess.CompletedProcess
 result = rt.run("alpine", ["echo", "hello"], capture_output=True, text=True)
 print(result.stdout)
 
 # With options
-opts = containerkit.RunOptions(
+opts = pycontainer.RunOptions(
     name="my-app",
-    mounts=[containerkit.Mount("/host/data", "/data", readonly=True)],
+    mounts=[pycontainer.Mount("/host/data", "/data", readonly=True)],
     env={"DATABASE_URL": "postgres://..."},
     network="bridge",
     cpus="2",
@@ -66,10 +66,10 @@ cmd = rt.build_rm_command("my-ctr", force=True)
 
 ### Mounts
 
-Mount syntax differs between runtimes. `containerkit.Mount` handles the translation:
+Mount syntax differs between runtimes. `pycontainer.Mount` handles the translation:
 
 ```python
-m = containerkit.Mount("/host/path", "/container/path", readonly=True)
+m = pycontainer.Mount("/host/path", "/container/path", readonly=True)
 
 m.to_docker_arg()  # "type=bind,source=/host/path,target=/container/path,readonly"
 m.to_apple_arg()   # "source=/host/path,target=/container/path,readonly"
@@ -77,10 +77,10 @@ m.to_apple_arg()   # "source=/host/path,target=/container/path,readonly"
 
 ### Host aliases
 
-Containers reach the host via different hostnames depending on the runtime. `containerkit` handles this automatically and can convert between them:
+Containers reach the host via different hostnames depending on the runtime. `pycontainer` handles this automatically and can convert between them:
 
 ```python
-rt = containerkit.resolve("docker")
+rt = pycontainer.resolve("docker")
 rt.host_alias  # "host.docker.internal"
 
 # Auto-converts if you switch runtimes
@@ -92,11 +92,11 @@ rt.resolve_host_alias("host.container.internal")  # -> "host.docker.internal"
 For operations that benefit from the Docker daemon API — health checks, stats, inspection, logs — install the `api` extra and use `rt.api()`:
 
 ```bash
-pip install containerkit[api]
+pip install pycontainer[api]
 ```
 
 ```python
-rt = containerkit.resolve("docker")
+rt = pycontainer.resolve("docker")
 api = rt.api()
 ```
 
@@ -170,7 +170,7 @@ api.ping()  # True or raises DockerAPIError
 
 ```python
 # Returns "apple", "docker", or None
-detected = containerkit.detect()
+detected = pycontainer.detect()
 
 # On macOS with both installed: prefers Apple Containers
 # On Linux: uses Docker
@@ -180,11 +180,11 @@ detected = containerkit.detect()
 ## Error handling
 
 ```python
-from containerkit import ContainerRuntimeError
-from containerkit.api import DockerAPIError
+from pycontainer import ContainerRuntimeError
+from pycontainer.api import DockerAPIError
 
 try:
-    rt = containerkit.resolve()
+    rt = pycontainer.resolve()
 except ContainerRuntimeError:
     print("No container runtime available")
 
