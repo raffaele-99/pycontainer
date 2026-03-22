@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import json
 import shutil
 import socket
 import subprocess
 import sys
 from dataclasses import dataclass
 
-from .models import Mount, RunOptions
+from .models import ContainerInfo, Mount, RunOptions
 
 # Lazy import to avoid hard dependency on docker-py
 _DockerAPI = None
@@ -167,10 +168,13 @@ class Runtime:
         Args:
             all: Include stopped containers (default: only running).
             filters: Key-value filters (e.g. ``{"label": "app=web", "status": "running"}``).
-            format: Output format string (Docker only, e.g. ``"table {{.Names}}\\t{{.Status}}"``).
+            format: Output format string (e.g. ``"json"`` or Docker Go templates).
         """
         if self.name == "apple":
-            return [self.binary, "list"]
+            cmd = [self.binary, "list"]
+            if format:
+                cmd.extend(["--format", format])
+            return cmd
         cmd = [self.binary, "ps"]
         if all:
             cmd.append("-a")
@@ -180,6 +184,69 @@ class Runtime:
         if format:
             cmd.extend(["--format", format])
         return cmd
+
+    def list(
+        self,
+        *,
+        all: bool = False,
+        filters: dict[str, str] | None = None,
+        **subprocess_kwargs,
+    ) -> list[ContainerInfo]:
+        """List containers, returning parsed :class:`ContainerInfo` objects.
+
+        For Docker, filtering is done natively via ``--filter`` flags.
+        For Apple Containers, ``container list --format json`` is used and
+        filters are applied in Python on the parsed output.
+
+        Args:
+            all: Include stopped containers (default: only running).
+            filters: Key-value filters.  Supported keys vary by runtime.
+                Common keys: ``name``, ``label``, ``status``.
+        """
+        if self.name == "apple":
+            return self._list_apple(filters=filters, **subprocess_kwargs)
+        return self._list_docker(all=all, filters=filters, **subprocess_kwargs)
+
+    def _list_docker(
+        self,
+        *,
+        all: bool = False,
+        filters: dict[str, str] | None = None,
+        **subprocess_kwargs,
+    ) -> list[ContainerInfo]:
+        cmd = self.build_list_command(all=all, filters=filters, format="json")
+        subprocess_kwargs.setdefault("capture_output", True)
+        subprocess_kwargs.setdefault("text", True)
+        result = subprocess.run(cmd, **subprocess_kwargs)
+        if result.returncode != 0:
+            raise ContainerRuntimeError(
+                f"docker ps failed: {result.stderr.strip()}"
+            )
+        containers = []
+        for line in result.stdout.strip().splitlines():
+            if line.strip():
+                containers.append(ContainerInfo.from_docker_json(json.loads(line)))
+        return containers
+
+    def _list_apple(
+        self,
+        *,
+        filters: dict[str, str] | None = None,
+        **subprocess_kwargs,
+    ) -> list[ContainerInfo]:
+        cmd = self.build_list_command(format="json")
+        subprocess_kwargs.setdefault("capture_output", True)
+        subprocess_kwargs.setdefault("text", True)
+        result = subprocess.run(cmd, **subprocess_kwargs)
+        if result.returncode != 0:
+            raise ContainerRuntimeError(
+                f"container list failed: {result.stderr.strip()}"
+            )
+        raw = json.loads(result.stdout) if result.stdout.strip() else []
+        containers = [ContainerInfo.from_apple_json(entry) for entry in raw]
+        if filters:
+            containers = _apply_filters(containers, filters)
+        return containers
 
     def api(self, client: object = None) -> "DockerAPI":  # noqa: F821
         """Get a Docker daemon API client for this runtime.
@@ -264,6 +331,29 @@ def resolve(runtime: str | None = None) -> Runtime:
     raise ContainerRuntimeError(
         "No supported container runtime found. Install Docker or Apple Containers."
     )
+
+
+def _apply_filters(
+    containers: list[ContainerInfo], filters: dict[str, str]
+) -> list[ContainerInfo]:
+    """Filter containers client-side (used for Apple Containers)."""
+    result = containers
+    for key, val in filters.items():
+        if key == "name":
+            result = [c for c in result if val in c.name]
+        elif key == "status":
+            result = [c for c in result if c.status == val]
+        elif key == "label":
+            if "=" in val:
+                lk, lv = val.split("=", 1)
+                result = [c for c in result if c.labels.get(lk) == lv]
+            else:
+                result = [c for c in result if val in c.labels]
+        elif key == "id":
+            result = [c for c in result if c.id.startswith(val)]
+        elif key == "ancestor":
+            result = [c for c in result if val in c.image]
+    return result
 
 
 def _normalize(value: str | None) -> str:

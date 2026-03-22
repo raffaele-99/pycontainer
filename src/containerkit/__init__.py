@@ -1,6 +1,6 @@
 """containerkit — runtime-agnostic container abstraction."""
 
-from .models import Mount, RunOptions
+from .models import ContainerInfo, Mount, RunOptions
 from .runtime import (
     APPLE_HOST_ALIAS,
     ContainerRuntimeError,
@@ -12,6 +12,7 @@ from .runtime import (
 
 __all__ = [
     "APPLE_HOST_ALIAS",
+    "ContainerInfo",
     "ContainerRuntimeError",
     "DOCKER_HOST_ALIAS",
     "Mount",

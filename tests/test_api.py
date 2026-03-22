@@ -5,13 +5,13 @@ import pytest
 import containerkit
 from containerkit.api import (
     ContainerHealth,
-    ContainerInfo,
     ContainerState,
     ContainerStats,
     DockerAPI,
     DockerAPIError,
     _parse_stats,
 )
+from containerkit.models import ContainerInfo
 
 
 def test_api_not_available_for_apple():

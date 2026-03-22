@@ -1,8 +1,11 @@
+import json
 from unittest.mock import patch
 
 import pytest
 
 import containerkit
+from containerkit.models import ContainerInfo
+from containerkit.runtime import _apply_filters
 
 
 def test_detect_returns_none_when_nothing_available():
@@ -151,9 +154,178 @@ def test_build_list_command_apple():
     assert rt.build_list_command() == ["container", "list"]
 
 
-def test_build_list_command_apple_ignores_options():
+def test_build_list_command_apple_format():
     rt = containerkit.resolve("apple")
-    assert rt.build_list_command(all=True, filters={"label": "x"}, format="foo") == [
-        "container",
-        "list",
+    assert rt.build_list_command(format="json") == ["container", "list", "--format", "json"]
+
+
+def test_build_list_command_apple_no_filter_flags():
+    rt = containerkit.resolve("apple")
+    cmd = rt.build_list_command(all=True, filters={"label": "x"})
+    assert cmd == ["container", "list"]
+
+
+# --- ContainerInfo parsing ---
+
+
+def test_container_info_from_apple_json():
+    data = {
+        "status": "running",
+        "configuration": {
+            "id": "my-ctr",
+            "image": {"reference": "nginx:latest"},
+            "labels": {"app": "web"},
+        },
+    }
+    info = ContainerInfo.from_apple_json(data)
+    assert info.id == "my-ctr"
+    assert info.name == "my-ctr"
+    assert info.image == "nginx:latest"
+    assert info.status == "running"
+    assert info.labels == {"app": "web"}
+
+
+def test_container_info_from_docker_json():
+    data = {
+        "ID": "abc123def",
+        "Names": "web-1",
+        "Image": "nginx:latest",
+        "Status": "Up 2 hours",
+        "State": "running",
+        "Labels": "app=web,env=prod",
+    }
+    info = ContainerInfo.from_docker_json(data)
+    assert info.id == "abc123def"
+    assert info.name == "web-1"
+    assert info.image == "nginx:latest"
+    assert info.state == "running"
+    assert info.labels == {"app": "web", "env": "prod"}
+
+
+# --- _apply_filters ---
+
+
+_SAMPLE_CONTAINERS = [
+    ContainerInfo(id="abc123", name="web-1", image="nginx:latest", status="running", state="running", labels={"app": "web"}),
+    ContainerInfo(id="def456", name="db-1", image="postgres:16", status="running", state="running", labels={"app": "db"}),
+    ContainerInfo(id="ghi789", name="worker-1", image="myapp:latest", status="exited", state="exited", labels={"app": "web", "role": "worker"}),
+]
+
+
+def test_apply_filters_by_name():
+    result = _apply_filters(_SAMPLE_CONTAINERS, {"name": "web"})
+    assert len(result) == 1
+    assert result[0].name == "web-1"
+
+
+def test_apply_filters_by_status():
+    result = _apply_filters(_SAMPLE_CONTAINERS, {"status": "exited"})
+    assert len(result) == 1
+    assert result[0].name == "worker-1"
+
+
+def test_apply_filters_by_label_kv():
+    result = _apply_filters(_SAMPLE_CONTAINERS, {"label": "app=web"})
+    assert len(result) == 2
+    assert {c.name for c in result} == {"web-1", "worker-1"}
+
+
+def test_apply_filters_by_label_key_only():
+    result = _apply_filters(_SAMPLE_CONTAINERS, {"label": "role"})
+    assert len(result) == 1
+    assert result[0].name == "worker-1"
+
+
+def test_apply_filters_by_id_prefix():
+    result = _apply_filters(_SAMPLE_CONTAINERS, {"id": "def"})
+    assert len(result) == 1
+    assert result[0].name == "db-1"
+
+
+def test_apply_filters_by_ancestor():
+    result = _apply_filters(_SAMPLE_CONTAINERS, {"ancestor": "nginx"})
+    assert len(result) == 1
+    assert result[0].name == "web-1"
+
+
+# --- Runtime.list() ---
+
+
+def test_list_apple(tmp_path):
+    apple_json = json.dumps([
+        {
+            "status": "running",
+            "configuration": {
+                "id": "web-1",
+                "image": {"reference": "nginx:latest"},
+                "labels": {"app": "web"},
+            },
+        },
+        {
+            "status": "running",
+            "configuration": {
+                "id": "db-1",
+                "image": {"reference": "postgres:16"},
+                "labels": {"app": "db"},
+            },
+        },
+    ])
+    # Write a fake "container" script
+    script = tmp_path / "container"
+    script.write_text(f'#!/bin/sh\necho \'{apple_json}\'\n')
+    script.chmod(0o755)
+
+    rt = containerkit.resolve("apple")
+    with patch.object(rt, "build_list_command", return_value=[str(script), "list", "--format", "json"]):
+        result = rt.list()
+    assert len(result) == 2
+    assert result[0].name == "web-1"
+    assert result[1].image == "postgres:16"
+
+
+def test_list_apple_with_filters(tmp_path):
+    apple_json = json.dumps([
+        {
+            "status": "running",
+            "configuration": {
+                "id": "web-1",
+                "image": {"reference": "nginx:latest"},
+                "labels": {"app": "web"},
+            },
+        },
+        {
+            "status": "running",
+            "configuration": {
+                "id": "db-1",
+                "image": {"reference": "postgres:16"},
+                "labels": {"app": "db"},
+            },
+        },
+    ])
+    script = tmp_path / "container"
+    script.write_text(f'#!/bin/sh\necho \'{apple_json}\'\n')
+    script.chmod(0o755)
+
+    rt = containerkit.resolve("apple")
+    with patch.object(rt, "build_list_command", return_value=[str(script), "list", "--format", "json"]):
+        result = rt.list(filters={"label": "app=db"})
+    assert len(result) == 1
+    assert result[0].name == "db-1"
+
+
+def test_list_docker(tmp_path):
+    # Docker outputs one JSON object per line
+    lines = [
+        json.dumps({"ID": "abc123", "Names": "web-1", "Image": "nginx", "Status": "Up", "State": "running", "Labels": "app=web"}),
+        json.dumps({"ID": "def456", "Names": "db-1", "Image": "postgres", "Status": "Up", "State": "running", "Labels": ""}),
     ]
+    script = tmp_path / "docker"
+    script.write_text(f'#!/bin/sh\necho \'{lines[0]}\'\necho \'{lines[1]}\'\n')
+    script.chmod(0o755)
+
+    rt = containerkit.resolve("docker")
+    with patch.object(rt, "build_list_command", return_value=[str(script)]):
+        result = rt.list()
+    assert len(result) == 2
+    assert result[0].name == "web-1"
+    assert result[1].labels == {}

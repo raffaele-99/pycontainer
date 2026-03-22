@@ -21,6 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from .models import ContainerInfo
 from .runtime import ContainerRuntimeError
 
 try:
@@ -60,18 +61,6 @@ class ContainerState:
     started_at: str = ""
     finished_at: str = ""
     health: ContainerHealth | None = None
-
-
-@dataclass
-class ContainerInfo:
-    """Summary of a container from listing."""
-
-    id: str
-    name: str
-    image: str
-    status: str
-    state: str
-    labels: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
